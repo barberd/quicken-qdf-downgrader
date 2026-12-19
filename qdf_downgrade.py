@@ -60,7 +60,10 @@ except ImportError:
 import hashlib
 
 PS = 0x1010
-VERSION_OFFSET = 0x609C   # decrypted offset of the product-version u32 (page 6, +0x3c)
+# Fallback only. The version offset is normally resolved structurally (see _version_offset);
+# this fixed value is where it has always landed in practice (page 6, +0x3c) and is used only
+# if the structural walk cannot complete.
+VERSION_OFFSET = 0x609C
 
 
 # =====================================================================================
@@ -212,6 +215,60 @@ def encrypt_stream(plain, pk, orig_stream):
 
 
 # =====================================================================================
+#  Locate the version field
+#
+#  The product version is NOT stored at a hard address. Quicken finds it by following pointers
+#  in the decrypted paged store, and so do we:
+#
+#    1. Type directory: the first kind-3 page (page +0x24 == 3). Its payload is a count (u32)
+#       and capacity (u16) at +0x30, then 8-byte (chain-length, head-page) entries from +0x36.
+#       Entry index 2 is the blob directory; its head page number is the entry's second u32.
+#    2. Blob directory: that page is kind 5. Its payload has the same count/capacity header,
+#       then 8-byte (pointer, length) slots from +0x36. Slot 0 is the file-header blob.
+#    3. The slot-0 pointer decodes like any record pointer: page = ptr & 0xFFFFF,
+#       offset = 0x30 + (ptr >> 20). The version u32 is at that blob's offset +0x0C.
+#
+#  This resolves the version wherever the pointers lead; the fixed VERSION_OFFSET above is only
+#  a fallback if the walk cannot complete.
+# =====================================================================================
+def _page_kind(plain, n):
+    return struct.unpack_from("<H", plain, n * PS + 0x24)[0]
+
+
+def _version_offset(plain):
+    """Return the decrypted byte offset of the version u32 by following the directory pointers,
+    or None if the structure is not as expected (caller falls back to VERSION_OFFSET)."""
+    npg = len(plain) // PS
+    # 1. type directory = first kind-3 page
+    dirpg = next((n for n in range(min(npg, 16)) if _page_kind(plain, n) == 3), None)
+    if dirpg is None:
+        return None
+    b = dirpg * PS
+    count = struct.unpack_from("<I", plain, b + 0x30)[0]
+    if count < 3:
+        return None
+    _chainlen, blobdir = struct.unpack_from("<II", plain, b + 0x36 + 2 * 8)   # entry index 2
+    if not (0 < blobdir < npg) or _page_kind(plain, blobdir) != 5:
+        return None
+    # 2. blob directory slot 0 = (pointer, length)
+    ptr, _ln = struct.unpack_from("<II", plain, blobdir * PS + 0x36)
+    if ptr == 0:
+        return None
+    # 3. decode the record pointer -> page, offset; version is at +0x0C in that blob
+    page = ptr & 0xFFFFF
+    off = 0x30 + (ptr >> 20)
+    voff = page * PS + off + 0x0C
+    if page >= npg or voff + 4 > len(plain):
+        return None
+    return voff
+
+
+def _resolve_version_offset(plain):
+    """The structural offset if it can be found, else the fixed fallback."""
+    return _version_offset(plain) or VERSION_OFFSET
+
+
+# =====================================================================================
 #  Downgrade
 # =====================================================================================
 def read_version(stream, password=None):
@@ -219,7 +276,7 @@ def read_version(stream, password=None):
     plain, _ = decrypt_stream(stream, password)
     if plain is None:
         return None
-    return struct.unpack_from("<I", plain, VERSION_OFFSET)[0]
+    return struct.unpack_from("<I", plain, _resolve_version_offset(plain))[0]
 
 
 def downgrade(in_path, out_path, new_version_code, password=None):
@@ -234,8 +291,9 @@ def downgrade(in_path, out_path, new_version_code, password=None):
     if plain is None:
         return None            # wrong password
     plain = bytearray(plain)
-    old = struct.unpack_from("<I", plain, VERSION_OFFSET)[0]
-    struct.pack_into("<I", plain, VERSION_OFFSET, new_version_code)   # writes exactly 4 bytes
+    voff = _resolve_version_offset(plain)
+    old = struct.unpack_from("<I", plain, voff)[0]
+    struct.pack_into("<I", plain, voff, new_version_code)   # writes exactly 4 bytes at the resolved offset
     new_stream = encrypt_stream(bytes(plain), pk, stream)
 
     if _is_ole(in_path):
