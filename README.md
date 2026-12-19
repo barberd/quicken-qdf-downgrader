@@ -51,7 +51,7 @@ If Validate and Repair reports problems, or anything looks wrong, go back to you
 
 If you don't need to open the file in Quicken and only want your transactions out, there is a
 separate tool that exports a `.QDF` to QIF / OFX / CSV without Quicken:
-**https://github.com/barberd/qdf-export**
+**https://github.com/barberd/quicken-qdf-export**
 
 ## A free-as-in-beer Quicken 2013
 
