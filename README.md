@@ -55,7 +55,7 @@ separate tool that exports a `.QDF` to QIF / OFX / CSV without Quicken:
 
 ## A free-as-in-beer Quicken 2013
 
-Intuit provides Quicken 2013 as a free intermediate-version download:
+Quicken provides Quicken 2013 as a free intermediate-version download:
 **https://www.quicken.com/support/how-and-when-use-intermediate-version-convert-older-versions-quicken**
 
 ---
