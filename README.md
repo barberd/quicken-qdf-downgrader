@@ -34,10 +34,14 @@ records. The larger the version gap, the greater the risk.
 
 Before using this tool:
 
-1. **Make a backup of your original `.QDF` file first.** Keep it safe; do not overwrite it.
-2. Run the tool (it writes a separate new file and leaves your original alone).
-3. Open the **new** file in the target Quicken version.
-4. **Immediately** run Quicken's **File → File Operations → Validate and Repair** on the opened
+1. If you still have the Quicken version that created the file, open it there first and run
+   **File → File Operations → Validate and Repair** (or **Super Validate**: hold **Ctrl+Shift**
+   while opening File → File Operations → Validate and Repair). Fixing problems in the source
+   version first gives the downgraded file the best chance of opening cleanly.
+2. **Make a backup of your original `.QDF` file first.** Keep it safe; do not overwrite it.
+3. Run the tool (it writes a separate new file and leaves your original alone).
+4. Open the **new** file in the target Quicken version.
+5. **Immediately** run Quicken's **File → File Operations → Validate and Repair** on the opened
    file, before doing anything else, and review the results.
 
 If Validate and Repair reports problems, or anything looks wrong, go back to your backup.
