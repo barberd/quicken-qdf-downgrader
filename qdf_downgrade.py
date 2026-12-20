@@ -217,44 +217,64 @@ def encrypt_stream(plain, pk, orig_stream):
 # =====================================================================================
 #  Locate the version field
 #
-#  The product version is NOT stored at a hard address. Quicken finds it by following pointers
-#  in the decrypted paged store, and so do we:
+#  The product version is NOT stored at a hard address. It is reached by following pointers in
+#  the decrypted paged store, starting from the page-0 file header:
 #
-#    1. Type directory: the first kind-3 page (page +0x24 == 3). Its payload is a count (u32)
-#       and capacity (u16) at +0x30, then 8-byte (chain-length, head-page) entries from +0x36.
-#       Entry index 2 is the blob directory; its head page number is the entry's second u32.
-#    2. Blob directory: that page is kind 5. Its payload has the same count/capacity header,
-#       then 8-byte (pointer, length) slots from +0x36. Slot 0 is the file-header blob.
-#    3. The slot-0 pointer decodes like any record pointer: page = ptr & 0xFFFFF,
+#    1. Page 0 (the file header) stores the type-directory page number as a u32 at +0x2E8.
+#    2. Type directory page: payload is count (u32) + capacity (u16) at +0x30, then 8-byte
+#       (chain-length, head-page) entries from +0x36. Entry 2 is the blob directory; its
+#       head-page number is the entry's second u32.
+#    3. Blob directory page (kind 5): same count/capacity header, then 8-byte (pointer, length)
+#       slots from +0x36. Slots are indexed by blob type; the version lives in blob type 0, so
+#       its slot is slot 0. (Blob type 1 is a separate 'file header' blob; not the version.)
+#    4. The slot pointer decodes like any record pointer: page = ptr & 0xFFFFF,
 #       offset = 0x30 + (ptr >> 20). The version u32 is at that blob's offset +0x0C.
 #
-#  This resolves the version wherever the pointers lead; the fixed VERSION_OFFSET above is only
-#  a fallback if the walk cannot complete.
+#  Each hop reads a stored pointer, so the version is found wherever it actually lives. The
+#  fixed VERSION_OFFSET above is only a fallback if the walk cannot complete.
 # =====================================================================================
+_ROOT_DIR_PTR = 0x2E8   # page 0 offset holding the type-directory page number
+_VERSION_BLOB_TYPE = 0   # the version lives in blob type 0 (slot 0 of the blob directory)
+_ENTRIES_PER_PAGE = 0xFDA // 8   # 8-byte slots in a page's 0xFDA-byte payload (= 507)
+
+
 def _page_kind(plain, n):
     return struct.unpack_from("<H", plain, n * PS + 0x24)[0]
 
 
+def _slot(plain, page, i):
+    """Read the i-th 8-byte (a, b) slot of a directory/index page (slots start at page +0x36)."""
+    return struct.unpack_from("<II", plain, page * PS + 0x36 + i * 8)
+
+
 def _version_offset(plain):
-    """Return the decrypted byte offset of the version u32 by following the directory pointers,
-    or None if the structure is not as expected (caller falls back to VERSION_OFFSET)."""
+    """Return the decrypted byte offset of the version u32 by following the pointer chain from
+    the page-0 header, or None if the structure is not as expected (caller falls back)."""
     npg = len(plain) // PS
-    # 1. type directory = first kind-3 page
-    dirpg = next((n for n in range(min(npg, 16)) if _page_kind(plain, n) == 3), None)
-    if dirpg is None:
+
+    # 1. page 0 -> type-directory page number
+    dirpg = struct.unpack_from("<I", plain, _ROOT_DIR_PTR)[0]
+    if not (0 < dirpg < npg) or _page_kind(plain, dirpg) != 3:
         return None
-    b = dirpg * PS
-    count = struct.unpack_from("<I", plain, b + 0x30)[0]
-    if count < 3:
+
+    # 2. directory entry 2 -> blob-directory head page
+    if struct.unpack_from("<I", plain, dirpg * PS + 0x30)[0] < 3:   # count of entries
         return None
-    _chainlen, blobdir = struct.unpack_from("<II", plain, b + 0x36 + 2 * 8)   # entry index 2
+    _chainlen, blobdir = _slot(plain, dirpg, 2)
     if not (0 < blobdir < npg) or _page_kind(plain, blobdir) != 5:
         return None
-    # 2. blob directory slot 0 = (pointer, length)
-    ptr, _ln = struct.unpack_from("<II", plain, blobdir * PS + 0x36)
+
+    # 3. blob directory: slot for blob type 0  (page = t // epp, slot = t % epp)
+    rid = _VERSION_BLOB_TYPE
+    slot_page = blobdir + rid // _ENTRIES_PER_PAGE
+    slot_idx = rid % _ENTRIES_PER_PAGE
+    if slot_page >= npg:
+        return None
+    ptr, _ln = _slot(plain, slot_page, slot_idx)
     if ptr == 0:
         return None
-    # 3. decode the record pointer -> page, offset; version is at +0x0C in that blob
+
+    # 4. decode the pointer -> page, offset; version is at +0x0C in that blob
     page = ptr & 0xFFFFF
     off = 0x30 + (ptr >> 20)
     voff = page * PS + off + 0x0C
