@@ -3,6 +3,8 @@
 Change the stored **product-version stamp** inside a Quicken for Windows `.QDF` data file so that
 an **older version of Quicken** will open it. Works on Windows, macOS, and Linux.
 
+If you find this utility useful, starring the repo helps other people find it.
+
 A Quicken data file records which Quicken version wrote it. When a newer Quicken opens an older
 file it offers to convert it; when an older Quicken opens a newer file it refuses, reporting that
 the file was created by a newer version. This tool rewrites that one stored version value so an
