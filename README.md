@@ -1,38 +1,58 @@
 # Quicken QDF Downgrader
 
-Change the stored **product-version stamp** inside a Quicken for Windows `.QDF` data file so that
-an **older version of Quicken** will open it. Works on Windows, macOS, and Linux.
-
-If you find this utility useful, starring the repo helps other people find it.
+**Downgrade a Quicken for Windows `.QDF` data file so that an older version of Quicken will open
+it** — rewriting both the stored version stamp and the records themselves to the older year's
+on-disk format. Works on Windows, macOS, and Linux.
 
 A Quicken data file records which Quicken version wrote it. When a newer Quicken opens an older
 file it offers to convert it; when an older Quicken opens a newer file it refuses, reporting that
-the file was created by a newer version. This tool rewrites that one stored version value so an
-older Quicken accepts the file.
+the file was created by a newer version. This tool rewrites that stored version value so an
+older Quicken accepts the file — and, by default, it also **converts each record down to the
+older year's on-disk layout** (the reverse of Quicken's own upgrade step), so the older Quicken
+reads records it understands instead of newer-format records it may mangle.
 
-It writes a **new** file and never changes your original. Every account and transaction is left
-unchanged — only the version stamp is rewritten.
+It writes a **new** file and never changes your original.
+
+Two modes:
+
+- **Default (stamp + record conversion):** rewrites the version stamp AND downgrades record
+  layouts to the target year. Each record is converted to the older year's on-disk layout, the
+  reverse of Quicken's own upgrade, one year-step at a time.
+- **`--stamp-only`:** rewrites ONLY the version stamp, leaving records in their newer format.
+  Faster, but the older Quicken reads newer-format records as-is and may lose or corrupt them.
 
 > This is an independent, unofficial tool. It is not affiliated with or endorsed by Quicken Inc.
 > Quicken is a trademark of its owner.
+
+If you find this utility useful, starring the repo helps other people find it.
 
 ---
 
 ## ⚠️ READ THIS FIRST — no guarantees, possible data loss
 
-**There are NO guarantees of any kind. There is a definite possibility of data loss or file
-corruption. Use this tool at your own risk.**
+**There are NO guarantees of any kind. There is a possibility of data loss or file corruption.
+Use this tool at your own risk.**
 
-The **only** thing this script does is overwrite the version number stored in the file so that a
-lower version of Quicken will open it. **It does not convert or transform any records, and
-neither does Quicken when it opens the result.** Quicken has upgrade logic (old file to newer
-Quicken) but **no downgrade logic** — an older Quicken does not down-convert a newer file, it
-simply opens it and reads the records as they are.
+In the default mode the script rewrites the version stamp and converts records to the target
+year's layout. The conversions it performs are the inverses of the upgrade transforms. Most of the
+upgrade transforms added fields, so by design this tool discards data.
 
-Most basic transaction types have not changed much over the years. But if the newer Quicken that
-wrote your file stored any record in a format that differs from what the older Quicken expects,
-opening the file in the older Quicken **will result in data loss and/or corruption** of those
-records. The larger the version gap, the greater the risk.
+With **`--stamp-only`** nothing is converted: Quicken has upgrade logic (old file to newer
+Quicken) but **no downgrade logic**, so an older Quicken just opens the file and reads the records
+as they are. Any record stored in a newer format than the older Quicken expects can be lost or
+corrupted. The larger the version gap, the greater the risk.
+
+### Supported targets and limitations
+
+The tool should downgrade any 2011–2017 file to an earlier version, down to 2010. See below for a
+link to a free download of Quicken 2013.
+
+**Targeting 2010 is refused by default.** Memorized transactions had a major refactor in 2011, and
+converting them back is not implemented in this tool. If you are OK with losing memorized
+transactions, or just don't have any, use `--force` to override.
+
+For a year-by-year summary of what changed in the file format, see
+[`format-timeline.md`](format-timeline.md).
 
 Before using this tool:
 
@@ -51,6 +71,20 @@ If Validate and Repair reports problems, or anything looks wrong, go back to you
 **Envelope requirement:** this only works on Quicken **v6-envelope** `.QDF` files — that is,
 **Quicken 2010 and later**. Older-format files (pre-2010) are a different, unsupported format.
 
+### Usage
+
+```
+python qdf_downgrade.py "My Data.QDF" 2013                # stamp + convert records to 2013
+python qdf_downgrade.py "My Data.QDF" 2013 --stamp-only   # only rewrite the version stamp
+python qdf_downgrade.py "My Data.QDF" 2010 --force        # 2010 target (memorized txns lost)
+python qdf_downgrade.py "My Data.QDF" 0x01300001          # raw version code instead of a year
+```
+
+Options: `--stamp-only`, `--force`, `--password PW`, `-o/--output PATH`, `--no-prompt`. With no
+arguments (or drag-and-drop on Windows) it prompts for the target version. For scripting, pass
+`--no-prompt` together with an explicit version and (if the file is protected) `--password`; the
+tool then never prompts and exits non-zero instead of asking.
+
 ---
 
 ## Just want your data as QIF, OFX, or CSV instead?
@@ -61,7 +95,7 @@ separate tool that exports a `.QDF` to QIF / OFX / CSV without Quicken:
 
 ## A free-as-in-beer Quicken 2013
 
-Quicken provides Quicken 2013 as a free intermediate-version download:
+Quicken provides Quicken 2013 as a free download:
 **https://www.quicken.com/support/how-and-when-use-intermediate-version-convert-older-versions-quicken**
 
 ---
@@ -87,7 +121,7 @@ If you don't already have Python 3, install it from the official site: **https:/
 1. Go to the **Releases** page: **https://github.com/barberd/quicken-qdf-downgrader/releases**
 2. Under the latest release, download the **`Source code (zip)`**.
 3. **Extract/unzip it** (Windows: right-click → Extract All; macOS: double-click). You'll get a
-   folder containing `qdf_downgrade.py` and a couple of helper files.
+   folder containing `qdf_downgrade.py` (the whole tool) and a couple of install helper files.
 
 ### 3. Install the required packages
 
