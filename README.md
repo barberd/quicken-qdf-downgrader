@@ -169,9 +169,13 @@ is command-line only (the drag-and-drop prompt accepts named versions only).
 
 ## Supported files
 
-Quicken for Windows `.QDF` files in the current (v6) format, as used by Quicken 2010 through the
-Quicken Classic versions current at the time of publication. Both password-protected and
-non-password files are supported.
+Quicken for Windows `.QDF` files in the current (v6) format, as used by Quicken 2010 through
+Quicken 2017. Both password-protected and non-password files are supported.
+
+The later subscription-only **Quicken 2018 and later (including Quicken Classic)** releases use the
+same `.QDF` record layout as Quicken 2016/2017, so at the time of publication this tool also works
+on those data files. Quicken is still actively updated, however, so a future version could change
+the format and break this.
 
 ## Troubleshooting
 
